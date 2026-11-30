@@ -1,0 +1,5 @@
+variabel,I,EI,z,p_value,signifikan
+Y (IPM),0.4261,-0.0085,7.2944,0.0,True
+X1 Infrastruktur Digital,0.1865,-0.0085,3.3453,0.0008,True
+X2 Keterampilan Digital,-0.046,-0.0085,-0.6308,0.5282,False
+X3 Pemberdayaan Digital,0.0864,-0.0085,1.5958,0.1105,False
