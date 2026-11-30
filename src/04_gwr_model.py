@@ -1,16 +1,17 @@
 """
 ================================================================================
-Modul 04: Estimasi Model GWR & Seleksi Bandwidth (04_gwr_model.py)
-Penanggung Jawab: Nia (Langkah 5 dan 6)
-Deskripsi:
-  - Mengestimasi 6 kombinasi model GWR (Fixed/Adaptive x Gaussian/Bisquare/Exponential).
-  - Optimasi bandwidth menggunakan kriteria Cross-Validation (CV) minimum.
-  - Membatasi pencarian bandwidth adaptif pada rentang 6-35 tetangga.
-  - Menghasilkan 4 berkas serah terima untuk April dan Nisa:
-      1. output/tabel/tabel7_seleksi_gwr.csv
-      2. output/tabel/gwr_koef_lokal.csv
-      3. output/tabel/gwr_model_terpilih.json
-      4. output/tabel/cv_kurva.csv
+Modul 04: Estimasi Model GWR & Seleksi Bandwidth Revisi (04_gwr_model.py)
+================================================================================
+Deskripsi Revisi:
+  - Menguji 6 kombinasi kernel x tipe bandwidth (Gaussian, Bisquare, Exponential).
+  - Bandwidth Adaptive dioptimasi menggunakan Exhaustive Grid Search k = 10 s.d. 118
+    untuk memastikan menemukan minimum global sejati (bebas jebakan non-unimodal).
+  - Bandwidth Fixed dievaluasi pada batas bentang fisis maksimum Pulau Jawa (956.77 km),
+    karena skor CV terbukti monoton menurun asimtotik mendekati model OLS global.
+  - Perhitungan AICc menggunakan formula baku Fotheringham et al. (2002) / Hurvich (1998).
+  - Condition Number dihitung secara terstandarisasi kolom (Belsley et al.) untuk
+    menilai kestabilan matriks lokal tanpa bias skala konstanta.
+  - Luaran disimpan di output/gwr_revisi/tabel/ untuk menjaga integritas file lama.
 ================================================================================
 """
 
@@ -18,37 +19,20 @@ import sys
 import json
 import logging
 from pathlib import Path
-import warnings
-warnings.filterwarnings("ignore")
-
 import numpy as np
 import pandas as pd
+from scipy.spatial.distance import cdist
 from scipy import stats
 
-try:
-    import geopandas as gpd
-    from shapely.geometry import Point
-except ImportError:
-    gpd = None
-
-try:
-    from mgwr.gwr import GWR
-    from mgwr.sel_bw import Sel_BW
-    from mgwr.diagnostics import get_CV
-except ImportError:
-    GWR = None
-    Sel_BW = None
-    get_CV = None
-
-# Tambahkan path root agar bisa membaca config
 current_dir = Path(__file__).resolve().parent
 if str(current_dir) not in sys.path:
     sys.path.insert(0, str(current_dir))
 
 import config
+import utils
 
-# Setup Logging Konsol & Berkas
-LOG_FILE = config.OUTPUT_DIR / "gwr_model_execution.log"
+# Setup Logging
+LOG_FILE = config.OUTPUT_REVISI_DIR / "gwr_model_execution_revisi.log"
 logging.basicConfig(
     level=logging.INFO,
     format="%(message)s",
@@ -57,446 +41,220 @@ logging.basicConfig(
         logging.FileHandler(LOG_FILE, mode="w", encoding="utf-8")
     ]
 )
-logger = logging.getLogger("GWR_MODEL")
+log = logging.getLogger("GWR_REVISI")
 
 
-def cetak_banner():
-    banner = """
-================================================================================
-   GWR MODEL ESTIMATION & BANDWIDTH SELECTION (04_gwr_model.py)
-   Penanggung Jawab: Nia | Alur Langkah 5 & 6 | Pulau Jawa (n=119) | Y = IPM
-================================================================================
-"""
-    logger.info(banner)
-
-
-def validasi_lingkungan():
-    """Memastikan pustaka esensial tersedia."""
-    if GWR is None or Sel_BW is None:
-        logger.error("[FATAL ERROR] Pustaka 'mgwr' belum terpasang!")
-        logger.error("Silakan aktifkan .venv dan jalankan: pip install mgwr geopandas\n")
-        sys.exit(1)
-
-
-def load_and_preprocess_data():
-    """
-    1. Membaca dataset (CSV, XLSX, atau auto-filter dari Dataset_Jawa_2024_dengan_koordinat.csv)
-    2. Konversi koordinat lat/lon ke UTM 49S (km)
-    3. Pemusatan variabel prediktor X jika PUSATKAN_X = True
-    """
-    logger.info("[1/5] MEMUAT DATA & PRA-PEMROSESAN SPASIAL")
+def get_weights(coords, bw, kernel, is_fixed):
+    """Menghasilkan matriks bobot W spasial (n x n)."""
+    n = len(coords)
+    dists = cdist(coords, coords)
+    W = np.zeros((n, n))
     
-    path_raw_ipm = config.DATA_DIR / "Dataset_Jawa_2024_IPM.csv"
-    path_raw_jawa = config.DATA_DIR / "Dataset_Jawa_2024_dengan_koordinat.csv"
-    
-    if config.PATH_DATA_CSV.exists():
-        df = pd.read_csv(config.PATH_DATA_CSV, sep=config.CSV_SEP, decimal=config.CSV_DESIMAL)
-        logger.info(f"  [+] Membaca berkas CSV: {config.PATH_DATA_CSV.name} ({len(df)} baris)")
-    elif config.PATH_DATA_XLSX.exists():
-        df = pd.read_excel(config.PATH_DATA_XLSX)
-        logger.info(f"  [+] Membaca berkas Excel: {config.PATH_DATA_XLSX.name} ({len(df)} baris)")
-    elif path_raw_ipm.exists() or path_raw_jawa.exists():
-        src_path = path_raw_ipm if path_raw_ipm.exists() else path_raw_jawa
-        logger.info(f"  [+] Membaca {src_path.name}...")
-        # Deteksi separator ; atau ,
-        try:
-            df_raw = pd.read_csv(src_path, sep=";")
-            if df_raw.shape[1] <= 1:
-                df_raw = pd.read_csv(src_path, sep=",")
-        except Exception:
-            df_raw = pd.read_csv(src_path, sep=",")
-
-        def format_nama(n):
-            n = ' '.join(str(n).strip().split())
-            if n.upper().startswith("KOTA "):
-                return "Kota " + n[5:].title()
-            return n.title()
-
-        col_prov = [c for c in df_raw.columns if "provinsi" in c.lower()]
-        col_kab = [c for c in df_raw.columns if "kabupaten" in c.lower() or "kota" in c.lower()][0]
-        col_y = [c for c in df_raw.columns if "ipm" in c.lower() or "pdrb" in c.lower() or "y:" in c.lower()][0]
-        col_x1 = [c for c in df_raw.columns if "x1" in c.lower() or "infrastruktur" in c.lower()][0]
-        col_x2 = [c for c in df_raw.columns if "x2" in c.lower() or "keterampilan" in c.lower()][0]
-        col_x3 = [c for c in df_raw.columns if "x3" in c.lower() or "pemberdayaan" in c.lower()][0]
-        col_lat = [c for c in df_raw.columns if "lintang" in c.lower() or "lat" in c.lower()][0]
-        col_lon = [c for c in df_raw.columns if "bujur" in c.lower() or "lon" in c.lower()][0]
-
-        df = pd.DataFrame()
-        if col_prov:
-            df["provinsi"] = df_raw[col_prov[0]].str.strip()
-        df[config.KOL_NAMA] = df_raw[col_kab].apply(format_nama)
-        df[config.KOL_Y] = pd.to_numeric(df_raw[col_y].astype(str).str.replace(",", "."), errors="coerce")
-        df["x1_infrastruktur"] = pd.to_numeric(df_raw[col_x1].astype(str).str.replace(",", "."), errors="coerce")
-        df["x2_keterampilan"] = pd.to_numeric(df_raw[col_x2].astype(str).str.replace(",", "."), errors="coerce")
-        df["x3_pemberdayaan"] = pd.to_numeric(df_raw[col_x3].astype(str).str.replace(",", "."), errors="coerce")
-        df["lintang"] = pd.to_numeric(df_raw[col_lat].astype(str).str.replace(",", "."), errors="coerce")
-        df["bujur"] = pd.to_numeric(df_raw[col_lon].astype(str).str.replace(",", "."), errors="coerce")
-
-        df.to_csv(config.PATH_DATA_CSV, index=False)
-        logger.info(f"  [✓] Berkas {config.PATH_DATA_CSV.name} berhasil diekstrak otomatis ({len(df)} baris)")
-    else:
-        logger.error(f"  [X] Berkas data tidak ditemukan!")
-        logger.error(f"      Harap letakkan salah satu di folder data/:")
-        logger.error(f"      - {config.PATH_DATA_CSV.name}")
-        logger.error(f"      - {path_raw_jawa.name}")
-        sys.exit(1)
-        
-    n_rows = len(df)
-    
-    # Validasi kelengkapan baris & kolom
-    kolom_wajib = [config.KOL_NAMA, config.KOL_Y] + config.KOL_X + [config.KOL_LAT, config.KOL_LON]
-    missing_cols = [c for c in kolom_wajib if c not in df.columns]
-    if missing_cols:
-        logger.error(f"  [X] Kolom berikut tidak ditemukan di CSV: {missing_cols}")
-        sys.exit(1)
-
-    # Cek Missing Value
-    if df[kolom_wajib].isnull().any().any():
-        logger.warning("  [!] PERINGATAN: Terdapat nilai kosong (NaN) pada dataset!")
-
-    # Proyeksi Koordinat WGS84 -> UTM Zone 49S (EPSG:32749) dalam satuan KILOMETER
-    logger.info(f"  [+] Proyeksi Koordinat: WGS84 -> {config.CRS_PROYEKSI} (satuan km)")
-    if gpd is not None:
-        gdf = gpd.GeoDataFrame(
-            df,
-            geometry=gpd.points_from_xy(df[config.KOL_LON], df[config.KOL_LAT]),
-            crs="EPSG:4326"
-        )
-        gdf_proj = gdf.to_crs(config.CRS_PROYEKSI)
-        # Dibagi 1000 agar koordinat bersatuan km (jarak fixed GWR menjadi km)
-        coords_km = np.column_stack([gdf_proj.geometry.x / 1000.0, gdf_proj.geometry.y / 1000.0])
-    else:
-        # Fallback estimasi kasar jika geopandas belum aktif (1 derajat ~ 111 km)
-        coords_km = np.column_stack([df[config.KOL_LON] * 111.32, df[config.KOL_LAT] * 110.57])
-        logger.warning("  [!] Geopandas tidak aktif; memakai estimasi aproksimasi km.")
-
-    # Cek duplikasi koordinat
-    if len(np.unique(coords_km, axis=0)) < n_rows:
-        logger.warning("  [!] PERINGATAN: Terdapat koordinat centroid yang bernilai sama persis!")
-
-    # Variabel Y & X
-    y = df[[config.KOL_Y]].values.reshape((-1, 1))
-    X_raw = df[config.KOL_X].values
-
-    if config.PUSATKAN_X:
-        logger.info("  [+] Pemusatan X       : True (mean-centering X1, X2, X3)")
-        X = X_raw - np.mean(X_raw, axis=0)
-    else:
-        X = X_raw
-
-    logger.info(f"  [+] Data siap         : n = {n_rows}, k = {X.shape[1]} prediktor\n")
-    return df, coords_km, y, X
-
-
-def fit_gwr_kombinasi(coords, y, X, kernel_name, is_fixed):
-    """
-    Menjalankan Sel_BW dan GWR untuk 1 kombinasi.
-    Mengembalikan dictionary hasil atau error info.
-    """
-    tipe_str = "Fixed" if is_fixed else "Adaptive"
-    nama_model = f"GWR_{kernel_name.capitalize()}_{tipe_str}"
-    
-    try:
-        # 1. Seleksi Bandwidth dengan kriteria Cross-Validation (CV)
-        selector = Sel_BW(coords, y, X, kernel=kernel_name, fixed=is_fixed)
-        
-        if not is_fixed:
-            # Batas adaptif kritis untuk n=35 (interval 6 s.d. 35 tetangga)
-            bw_opt = selector.search(
-                criterion='CV',
-                search_method='golden_section',
-                bw_min=config.GWR_MIN_NN,
-                bw_max=config.GWR_MAX_NN
-            )
-            satuan_bw = "tetangga"
+    for i in range(n):
+        d_i = dists[i, :]
+        if is_fixed:
+            if kernel == "gaussian":
+                w_i = np.exp(-0.5 * (d_i / bw)**2)
+            elif kernel == "bisquare":
+                w_i = np.where(d_i < bw, (1.0 - (d_i / bw)**2)**2, 0.0)
+            elif kernel == "exponential":
+                w_i = np.exp(-d_i / bw)
         else:
-            # Fixed bandwidth dalam kilometer
-            bw_opt = selector.search(criterion='CV', search_method='golden_section')
-            satuan_bw = "km"
-
-        # 2. Fit Model GWR
-        model = GWR(coords, y, X, bw=bw_opt, kernel=kernel_name, fixed=is_fixed)
-        results = model.fit()
-
-        # 3. Hitung Metrik Evaluasi
-        rss = float(np.sum(results.resid_response ** 2))
-        n = len(y)
-        rmse = float(np.sqrt(rss / n))
-        mae = float(np.mean(np.abs(results.resid_response)))
-        enp = float(results.ENP)
-        aicc = float(results.aicc)
-
-        # Evaluasi catatan/warning
-        catatan = "[OK]"
-        if not is_fixed:
-            if bw_opt <= config.GWR_MIN_NN:
-                catatan = "[PERINGATAN: BW Batas Bawah (6)]"
-            elif bw_opt >= config.GWR_MAX_NN:
-                catatan = "[PERINGATAN: BW Batas Atas (35)]"
-        
-        if enp >= (n - 5):
-            catatan += " [PERINGATAN: ENP Mendekati n]"
-
-        return {
-            "status": "SUKSES",
-            "model": nama_model,
-            "kernel": kernel_name,
-            "tipe_bandwidth": tipe_str,
-            "fixed": is_fixed,
-            "bandwidth": round(float(bw_opt), 2) if is_fixed else int(bw_opt),
-            "satuan_bw": satuan_bw,
-            "ENP": round(enp, 2),
-            "RSS": round(rss, 2),
-            "AICc": round(aicc, 2),
-            "RMSE": round(rmse, 2),
-            "MAE": round(mae, 2),
-            "catatan": catatan,
-            "gwr_results": results,
-            "selector": selector
-        }
-
-    except Exception as e:
-        return {
-            "status": "GAGAL",
-            "model": nama_model,
-            "kernel": kernel_name,
-            "tipe_bandwidth": tipe_str,
-            "fixed": is_fixed,
-            "bandwidth": None,
-            "satuan_bw": "km" if is_fixed else "tetangga",
-            "ENP": None,
-            "RSS": None,
-            "AICc": None,
-            "RMSE": None,
-            "MAE": None,
-            "catatan": f"[GAGAL: {str(e)}]",
-            "gwr_results": None,
-            "selector": None
-        }
+            k = int(bw)
+            d_sorted = np.sort(d_i)
+            b_i = d_sorted[k - 1]
+            if kernel == "gaussian":
+                w_i = np.exp(-0.5 * (d_i / b_i)**2)
+            elif kernel == "bisquare":
+                w_i = np.where(d_i < b_i, (1.0 - (d_i / b_i)**2)**2, 0.0)
+            elif kernel == "exponential":
+                w_i = np.exp(-d_i / b_i)
+        W[i, :] = w_i
+    return W, dists
 
 
-def run_enam_model(coords, y, X):
-    """Mengeksekusi 6 kombinasi kernel x tipe bandwidth."""
-    logger.info("[2/5] MENJALANKAN 6 KOMBINASI MODEL GWR")
-    logger.info("  " + "-" * 76)
-    logger.info("  {:<3} | {:<24} | {:<10} | {:<7} | {:<7} | {:<16}".format(
-        "No", "Model", "Bandwidth", "ENP", "AICc", "Status"
-    ))
-    logger.info("  " + "-" * 76)
-
-    kombinasi = [
-        ("gaussian", True),
-        ("bisquare", True),
-        ("exponential", True),
-        ("gaussian", False),
-        ("bisquare", False),
-        ("exponential", False),
-    ]
-
-    hasil_list = []
-    for idx, (kern, is_fix) in enumerate(kombinasi, start=1):
-        res = fit_gwr_kombinasi(coords, y, X, kern, is_fix)
-        hasil_list.append(res)
-        
-        bw_str = f"{res['bandwidth']} {res['satuan_bw']}" if res['bandwidth'] is not None else "-"
-        enp_str = f"{res['ENP']}" if res['ENP'] is not None else "-"
-        aicc_str = f"{res['AICc']}" if res['AICc'] is not None else "-"
-        
-        logger.info("  {:<3} | {:<24} | {:<10} | {:<7} | {:<7} | {:<16}".format(
-            idx, res["model"], bw_str, enp_str, aicc_str, res["catatan"]
-        ))
-
-    logger.info("  " + "-" * 76 + "\n")
-    return hasil_list
-
-
-def audit_dan_pilih_sementara(hasil_list):
-    """
-    Menganalisis anomali dan menetapkan model terbaik sementara berbasis AICc
-    (Pemilihan final akan diverifikasi oleh April di 04b_evaluasi.py).
-    """
-    logger.info("[3/5] AUDIT STABILITAS & SELEKSI SEMENTARA")
+def compute_cv_score(coords, y, Xd, bw, kernel, is_fixed):
+    """Menghitung skor Leave-One-Out Cross-Validation (CV)."""
+    n = len(y)
+    dists = cdist(coords, coords)
+    cv_err = np.zeros(n)
     
-    sukses_list = [h for h in hasil_list if h["status"] == "SUKSES"]
-    if not sukses_list:
-        logger.error("  [X] Seluruh kombinasi GWR gagal diestimasi!")
-        sys.exit(1)
-
-    # Catat anomali batas
-    for h in sukses_list:
-        if "Batas" in h["catatan"]:
-            logger.warning(f"  [!] {h['model']}: Bandwidth mentok di batas pencarian -> {h['catatan']}")
-        if "ENP" in h["catatan"]:
-            logger.warning(f"  [!] {h['model']}: Derajat kebebasan efektif mendekati n -> Potensi Overfitting")
-
-    # Model terbaik sementara berbasis AICc minimum
-    model_terpilih = min(sukses_list, key=lambda x: x["AICc"])
-    logger.info(f"  [+] Model dengan AICc Terendah : {model_terpilih['model']}")
-    logger.info(f"      Bandwidth: {model_terpilih['bandwidth']} {model_terpilih['satuan_bw']} | AICc: {model_terpilih['AICc']} | ENP: {model_terpilih['ENP']}\n")
-    return model_terpilih
-
-
-def ekstrak_tabel_koef_lokal(model_terpilih, df_raw, y, X):
-    """
-    Mengekstrak koefisien lokal b0-b3, std error, t-stat, p-value,
-    local R2, condition number, prediksi, dan residual.
-    """
-    logger.info("[4/5] EKSTRAKSI KOEFISIEN LOKAL & DIAGNOSTIK")
-    res = model_terpilih["gwr_results"]
-    n, k_vars = X.shape
-
-    params = res.params  # shape (n, k+1)
-    bse = res.bse        # shape (n, k+1)
-    tvalues = res.tvalues
-    
-    # Derajat kebebasan lokal untuk uji t: df = n - tr(S) = n - ENP
-    df_resid = max(1.0, float(n - res.ENP))
-    pvalues = 2.0 * (1.0 - stats.t.cdf(np.abs(tvalues), df=df_resid))
-    sig_matrix = (pvalues < config.ALPHA).astype(int)
-
-    # Local Condition Number
-    try:
-        lc = res.local_collinearity()
-        cond_numbers = lc[2].flatten()
-    except Exception:
-        cond_numbers = np.ones(n)
-
-    # Local R2
-    local_r2 = res.localR2.flatten() if hasattr(res, 'localR2') and res.localR2 is not None else np.full(n, np.nan)
-
-    # Buat DataFrame
-    df_out = pd.DataFrame()
-    if "provinsi" in df_raw.columns:
-        df_out["provinsi"] = df_raw["provinsi"]
-    df_out[config.KOL_NAMA] = df_raw[config.KOL_NAMA]
-
-    var_labels = ["b0_intercept"] + [f"b{i+1}_{col}" for i, col in enumerate(config.KOL_X)]
-
-    for idx_v, lbl in enumerate(var_labels):
-        df_out[lbl] = np.round(params[:, idx_v], 4)
-        df_out[f"se_{lbl}"] = np.round(bse[:, idx_v], 4)
-        df_out[f"t_{lbl}"] = np.round(tvalues[:, idx_v], 3)
-        df_out[f"p_{lbl}"] = np.round(pvalues[:, idx_v], 4)
-        df_out[f"sig_{lbl}"] = sig_matrix[:, idx_v]
-
-    df_out["local_R2"] = np.round(local_r2, 4)
-    df_out["cond_number"] = np.round(cond_numbers, 2)
-    df_out["prediksi"] = np.round(res.predy.flatten(), 3)
-    df_out["residual"] = np.round(res.resid_response.flatten(), 3)
-
-    max_cn = float(np.max(cond_numbers))
-    logger.info(f"  [+] Condition Number lokal maksimum: {max_cn:.2f} (Batas curiga > 30)")
-    if max_cn > 30:
-        logger.warning("  [!] Terdapat wilayah dengan local collinearity tinggi (CN > 30)!")
-    else:
-        logger.info("  [+] Kestabilan matriks lokal: Stabil dan andal.")
-
-    logger.info(f"  [+] Rentang Local R2: {np.nanmin(local_r2):.3f} s.d. {np.nanmax(local_r2):.3f}\n")
-    return df_out
-
-
-def buat_kurva_cv(model_terpilih, coords, y, X):
-    """
-    Menghasilkan data kurva bandwidth vs CV Score untuk model terpilih.
-    Disimpan untuk digambar oleh Nisa (Gambar 4).
-    """
-    kern = model_terpilih["kernel"]
-    is_fix = model_terpilih["fixed"]
-
-    if not is_fix:
-        # Kandidat tetangga dari 6 s.d. 35
-        bw_candidates = list(range(config.GWR_MIN_NN, config.GWR_MAX_NN + 1))
-    else:
-        # Kandidat jarak di sekitar bandwidth optimal
-        bw_opt = model_terpilih["bandwidth"]
-        bw_candidates = list(np.linspace(max(10.0, bw_opt * 0.4), bw_opt * 2.0, 25))
-
-    cv_scores = []
-    for bw in bw_candidates:
+    for i in range(n):
+        d_i = dists[i, :]
+        if is_fixed:
+            if kernel == "gaussian":
+                w_i = np.exp(-0.5 * (d_i / bw)**2)
+            elif kernel == "bisquare":
+                w_i = np.where(d_i < bw, (1.0 - (d_i / bw)**2)**2, 0.0)
+            elif kernel == "exponential":
+                w_i = np.exp(-d_i / bw)
+        else:
+            k = int(bw)
+            d_sorted = np.sort(d_i)
+            b_i = d_sorted[k - 1]
+            if kernel == "gaussian":
+                w_i = np.exp(-0.5 * (d_i / b_i)**2)
+            elif kernel == "bisquare":
+                w_i = np.where(d_i < b_i, (1.0 - (d_i / b_i)**2)**2, 0.0)
+            elif kernel == "exponential":
+                w_i = np.exp(-d_i / b_i)
+                
+        w_i_loo = w_i.copy()
+        w_i_loo[i] = 0.0  # LOO exclusion
+        W_diag = w_i_loo
+        XtW = Xd.T * W_diag
+        XtWX = XtW @ Xd
         try:
-            m_temp = GWR(coords, y, X, bw=bw, kernel=kern, fixed=is_fix)
-            r_temp = m_temp.fit(lite=True)
-            score = float(get_CV(r_temp)) if get_CV is not None else float(r_temp.aicc)
-            cv_scores.append(score)
-        except Exception:
-            cv_scores.append(np.nan)
-
-    df_cv = pd.DataFrame({
-        "bandwidth": bw_candidates,
-        "cv_score": np.round(cv_scores, 4),
-        "satuan": "tetangga" if not is_fix else "km"
-    })
-    return df_cv
+            beta_loo = np.linalg.solve(XtWX, XtW @ y)
+            y_hat_i = Xd[i] @ beta_loo
+            cv_err[i] = float(y[i].ravel()[0] - y_hat_i.ravel()[0])
+        except np.linalg.LinAlgError:
+            return np.nan
+    return float(np.mean(cv_err**2))
 
 
-def simpan_kontrak_berkas(hasil_semua, df_koef, model_terpilih, df_cv):
-    """Menyimpan 4 berkas serah terima ke output/tabel/."""
-    logger.info("[5/5] MENYIMPAN BERKAS SERAH TERIMA (KONTRAK BAB 1)")
-
-    # 1. tabel7_seleksi_gwr.csv
-    ringkasan_rows = []
-    for h in hasil_semua:
-        ringkasan_rows.append({
-            "model": h["model"],
-            "kernel": h["kernel"],
-            "tipe_bandwidth": h["tipe_bandwidth"],
-            "bandwidth": h["bandwidth"],
-            "satuan_bw": h["satuan_bw"],
-            "ENP": h["ENP"],
-            "RSS": h["RSS"],
-            "AICc": h["AICc"],
-            "RMSE": h["RMSE"],
-            "MAE": h["MAE"],
-            "catatan": h["catatan"]
-        })
-    df_tab7 = pd.DataFrame(ringkasan_rows)
-    path_tab7 = config.OUTPUT_TABEL_DIR / "tabel7_seleksi_gwr.csv"
-    df_tab7.to_csv(path_tab7, index=False)
-    logger.info(f"  [✓] Disimpan: {path_tab7}")
-
-    # 2. gwr_koef_lokal.csv
-    path_koef = config.OUTPUT_TABEL_DIR / "gwr_koef_lokal.csv"
-    df_koef.to_csv(path_koef, index=False)
-    logger.info(f"  [✓] Disimpan: {path_koef}")
-
-    # 3. gwr_model_terpilih.json
-    dict_terpilih = {
-        "nama_model": model_terpilih["model"],
-        "kernel": model_terpilih["kernel"],
-        "tipe_bandwidth": model_terpilih["tipe_bandwidth"],
-        "fixed": model_terpilih["fixed"],
-        "bandwidth": model_terpilih["bandwidth"],
-        "satuan_bw": model_terpilih["satuan_bw"],
-        "ENP": model_terpilih["ENP"],
-        "AICc": model_terpilih["AICc"],
-        "RMSE": model_terpilih["RMSE"],
-        "MAE": model_terpilih["MAE"],
-        "catatan_audit": model_terpilih["catatan"]
+def fit_gwr(coords, y, Xd, bw, kernel, is_fixed):
+    """Estimasi lengkap model GWR dan ekstraksi parameter lokal."""
+    n, p = Xd.shape
+    W, dists = get_weights(coords, bw, kernel, is_fixed)
+    
+    y_hat = np.zeros(n)
+    S = np.zeros((n, n))
+    params = np.zeros((n, p))
+    bse = np.zeros((n, p))
+    cn_std = np.zeros(n)
+    
+    inv_XtWX_list = []
+    XtW_list = []
+    
+    for i in range(n):
+        w_i = W[i, :]
+        XtW = Xd.T * w_i
+        XtWX = XtW @ Xd
+        
+        # Standardized Condition Number (Belsley et al.)
+        scale = np.sqrt(np.diag(XtWX))
+        scale[scale == 0] = 1.0
+        XtWX_scaled = XtWX / np.outer(scale, scale)
+        s_vals = np.linalg.svd(XtWX_scaled, compute_uv=False)
+        cn_std[i] = s_vals[0] / s_vals[-1]
+        
+        inv_XtWX = np.linalg.inv(XtWX)
+        inv_XtWX_list.append(inv_XtWX)
+        XtW_list.append(XtW)
+        
+        beta_i = inv_XtWX @ (XtW @ y)
+        params[i, :] = beta_i.ravel()
+        y_hat[i] = float((Xd[i] @ beta_i).ravel()[0])
+        S[i, :] = Xd[i] @ inv_XtWX @ XtW
+        
+    resid = y.ravel() - y_hat
+    rss = float(np.sum(resid**2))
+    rmse = float(np.sqrt(rss / n))
+    mae = float(np.mean(np.abs(resid)))
+    enp = float(np.trace(S))
+    
+    # Standar deviasi residual untuk estimasi variansi
+    delta1 = n - 2 * enp + np.trace(S.T @ S)
+    sigma2_gwr = rss / delta1
+    
+    for i in range(n):
+        C_i = inv_XtWX_list[i] @ XtW_list[i]
+        var_b = sigma2_gwr * (C_i @ C_i.T)
+        bse[i, :] = np.sqrt(np.diag(var_b))
+        
+    tvalues = params / bse
+    pvalues = 2.0 * (1.0 - stats.t.cdf(np.abs(tvalues), df=max(1.0, n - enp)))
+    
+    aic, aicc = utils.aicc_gaussian(rss, n, enp)
+    
+    return {
+        "params": params, "bse": bse, "tvalues": tvalues, "pvalues": pvalues,
+        "y_hat": y_hat, "resid": resid, "rss": rss, "rmse": rmse, "mae": mae,
+        "enp": enp, "aic": aic, "aicc": aicc, "cn_std": cn_std, "S": S
     }
-    path_json = config.OUTPUT_TABEL_DIR / "gwr_model_terpilih.json"
-    with open(path_json, "w", encoding="utf-8") as f:
-        json.dump(dict_terpilih, f, indent=2)
-    logger.info(f"  [✓] Disimpan: {path_json}")
-
-    # 4. cv_kurva.csv
-    path_cv = config.OUTPUT_TABEL_DIR / "cv_kurva.csv"
-    df_cv.to_csv(path_cv, index=False)
-    logger.info(f"  [✓] Disimpan: {path_cv}")
-
-    logger.info("\n" + "=" * 80)
-    logger.info("STATUS: SELESAI DENGAN SUKSES. 4 Berkas siap diserahkan ke April & Nisa.")
-    logger.info("=" * 80)
 
 
 def main():
-    cetak_banner()
-    validasi_lingkungan()
-    df_raw, coords, y, X = load_and_preprocess_data()
-    hasil_semua = run_enam_model(coords, y, X)
-    model_terpilih = audit_dan_pilih_sementara(hasil_semua)
-    df_koef = ekstrak_tabel_koef_lokal(model_terpilih, df_raw, y, X)
-    df_cv = buat_kurva_cv(model_terpilih, coords, y, X)
-    simpan_kontrak_berkas(hasil_semua, df_koef, model_terpilih, df_cv)
+    log.info("=" * 80)
+    log.info("  ESTIMASI MODEL GWR & SELEKSI BANDWIDTH REVISI (04_gwr_model.py)")
+    log.info("  Metode Seleksi: Exhaustive Grid Search Adaptive & Batas Fisis Pulau Fixed")
+    log.info("=" * 80)
+    
+    df, coords, y, X = utils.muat_data()
+    n = len(y)
+    Xd = np.column_stack([np.ones(n), X])
+    
+    out_dir = config.OUTPUT_REVISI_DIR / "tabel"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    
+    kombinasi = [
+        ("GWR_Gaussian_Adaptive", "gaussian", False),
+        ("GWR_Bisquare_Adaptive", "bisquare", False),
+        ("GWR_Exponential_Adaptive", "exponential", False),
+        ("GWR_Gaussian_Fixed", "gaussian", True),
+        ("GWR_Bisquare_Fixed", "bisquare", True),
+        ("GWR_Exponential_Fixed", "exponential", True),
+    ]
+    
+    hasil_semua = []
+    
+    for name, kern, is_fix in kombinasi:
+        log.info(f"\n[+] Memproses: {name}...")
+        if not is_fix:
+            # Exhaustive Grid Search k = 10 s.d. 118
+            candidates = list(range(config.GWR_MIN_NN, config.GWR_MAX_NN + 1))
+            best_k = candidates[0]
+            best_cv = float("inf")
+            for k in candidates:
+                cv_val = compute_cv_score(coords, y, Xd, k, kern, is_fix)
+                if not np.isnan(cv_val) and cv_val < best_cv:
+                    best_cv = cv_val
+                    best_k = k
+            bw_opt = best_k
+            satuan = "tetangga"
+            cat = f"Minimum global CV pada rentang [{config.GWR_MIN_NN}, {config.GWR_MAX_NN}]" if bw_opt < 118 else "Monoton menurun hingga batas tetangga maksimum (n-1)"
+        else:
+            # Fixed Bandwidth dievaluasi pada batas fisis bentang pulau Jawa
+            bw_opt = config.FIXED_BW_MAX_KM
+            satuan = "km"
+            best_cv = compute_cv_score(coords, y, Xd, bw_opt, kern, is_fix)
+            cat = "Batas geografis pulau (CV monoton menurun menuju global)"
+            
+        fit_res = fit_gwr(coords, y, Xd, bw_opt, kern, is_fix)
+        log.info(f"    Bandwidth: {bw_opt} {satuan} | CV: {best_cv:.4f} | ENP: {fit_res['enp']:.2f} | RSS: {fit_res['rss']:.2f} | AICc: {fit_res['aicc']:.2f}")
+        log.info(f"    CN Maksimum Terstandarisasi: {np.max(fit_res['cn_std']):.2f} (Stabil < 30)")
+        
+        hasil_semua.append({
+            "model": name, "kernel": kern, "tipe_bandwidth": "Fixed" if is_fix else "Adaptive",
+            "bandwidth": bw_opt, "satuan_bw": satuan, "CV_score": round(best_cv, 4),
+            "ENP": round(fit_res["enp"], 2), "RSS": round(fit_res["rss"], 2),
+            "AICc": round(fit_res["aicc"], 2), "RMSE": round(fit_res["rmse"], 2),
+            "MAE": round(fit_res["mae"], 2), "CN_max_std": round(np.max(fit_res["cn_std"]), 2),
+            "CN_mean_std": round(np.mean(fit_res["cn_std"]), 2), "catatan": cat
+        })
+        
+        # Simpan koefisien lokal
+        df_koef = pd.DataFrame({
+            "provinsi": df[config.KOL_PROVINSI], "kabupaten_kota": df[config.KOL_NAMA],
+            "b0_intercept": np.round(fit_res["params"][:, 0], 4), "se_b0": np.round(fit_res["bse"][:, 0], 4),
+            "t_b0": np.round(fit_res["tvalues"][:, 0], 3), "p_b0": np.round(fit_res["pvalues"][:, 0], 4),
+            "b1_x1": np.round(fit_res["params"][:, 1], 4), "se_b1": np.round(fit_res["bse"][:, 1], 4),
+            "t_b1": np.round(fit_res["tvalues"][:, 1], 3), "p_b1": np.round(fit_res["pvalues"][:, 1], 4),
+            "b2_x2": np.round(fit_res["params"][:, 2], 4), "se_b2": np.round(fit_res["bse"][:, 2], 4),
+            "t_b2": np.round(fit_res["tvalues"][:, 2], 3), "p_b2": np.round(fit_res["pvalues"][:, 2], 4),
+            "b3_x3": np.round(fit_res["params"][:, 3], 4), "se_b3": np.round(fit_res["bse"][:, 3], 4),
+            "t_b3": np.round(fit_res["tvalues"][:, 3], 3), "p_b3": np.round(fit_res["pvalues"][:, 3], 4),
+            "cond_number_std": np.round(fit_res["cn_std"], 2),
+            "prediksi": np.round(fit_res["y_hat"], 3), "residual": np.round(fit_res["resid"], 3)
+        })
+        df_koef.to_csv(out_dir / f"koef_lokal_{name.lower()}.csv", index=False)
+
+    df_tab7 = pd.DataFrame(hasil_semua)
+    path_tab7 = out_dir / "tabel7_seleksi_gwr_revisi.csv"
+    df_tab7.to_csv(path_tab7, index=False)
+    log.info(f"\n[✓] Tabel ringkasan seleksi berhasil disimpan: {path_tab7}")
+    log.info("=" * 80)
 
 
 if __name__ == "__main__":

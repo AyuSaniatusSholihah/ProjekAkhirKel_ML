@@ -1,9 +1,10 @@
 """
-Konfigurasi Analisis OLS vs GWR - Jawa Tengah 2024
+Konfigurasi Analisis OLS vs GWR - Pulau Jawa 2024 (n=119)
+Penelitian: Analisis Heterogenitas Spasial Hubungan Pilar Digitalisasi (IMDI 2024)
+            terhadap Indeks Pembangunan Manusia (IPM 2024) di Pulau Jawa
 Tim: Naya, Nia, April, Nisa
 """
 
-import os
 from pathlib import Path
 
 # Base Paths
@@ -12,14 +13,16 @@ DATA_DIR = BASE_DIR / "data"
 OUTPUT_DIR = BASE_DIR / "output"
 OUTPUT_TABEL_DIR = OUTPUT_DIR / "tabel"
 OUTPUT_GAMBAR_DIR = OUTPUT_DIR / "gambar"
+OUTPUT_EDA_DIR = OUTPUT_DIR / "eda"
+OUTPUT_OLS_DIR = OUTPUT_DIR / "ols"
+OUTPUT_REVISI_DIR = OUTPUT_DIR / "gwr_revisi"
 
-# Pastikan direktori output tersedia
-OUTPUT_TABEL_DIR.mkdir(parents=True, exist_ok=True)
-OUTPUT_GAMBAR_DIR.mkdir(parents=True, exist_ok=True)
+# Pastikan direktori output utama tersedia
+for d in [OUTPUT_TABEL_DIR, OUTPUT_GAMBAR_DIR, OUTPUT_EDA_DIR, OUTPUT_OLS_DIR, OUTPUT_REVISI_DIR]:
+    d.mkdir(parents=True, exist_ok=True)
 
 # Berkas Data
 PATH_DATA_CSV = DATA_DIR / "data_jawa.csv"
-PATH_DATA_JATENG_CSV = DATA_DIR / "data_jateng.csv"
 PATH_DATA_XLSX = DATA_DIR / "data_jawa.xlsx"
 PATH_GEOJSON = DATA_DIR / "jawa_kabkota.geojson"
 
@@ -35,22 +38,21 @@ KOL_LON = "bujur"
 CSV_SEP = ","
 CSV_DESIMAL = "."
 
-# Konfigurasi GeoJSON (Bila ada)
-KOL_GEO_NAMA = "NAME_2"
-KOL_GEO_JENIS = None
-
 # Parameter Statistik & Pemodelan
 ALPHA = 0.05
 CRS_PROYEKSI = "EPSG:32749"  # UTM Zone 49S (satuan meter/km)
 BOBOT = "knn"
-K_TETANGGA = 4
+K_TETANGGA = 8  # Matriks spasial OLS Moran's I
 PUSATKAN_X = True
-N_MONTE_CARLO = 500  # Naikkan ke 1000 untuk run naskah final
+N_MONTE_CARLO = 999  # Jumlah permutasi untuk uji hipotesis non-stasioneritas Monte Carlo
 SEED = 42
 
-# Batas Pencarian Bandwidth GWR Adaptif (Disesuaikan untuk Pulau Jawa n=119)
+# Batas Pencarian Bandwidth GWR Adaptif (Pulau Jawa n=119)
 GWR_MIN_NN = 10
-GWR_MAX_NN = 119
+GWR_MAX_NN = 118  # Maksimal n-1 tetangga
+FIXED_BW_MAX_KM = 956.77  # Batas bentang geografis maksimum Pulau Jawa (km)
 
-# Kriteria Pemilihan Model Terbaik di Evaluasi
-PILIH_BERDASARKAN = "AICc"
+# Kriteria Pemilihan & Evaluasi
+KRITERIA_SELEKSI_BW = "CV"  # Kriteria pencarian bandwidth
+KRITERIA_EVALUASI_MODEL = "AICc"  # Kriteria komparasi akhir model (Parsimoni)
+FORMULA_AICC = "Fotheringham_2002"  # Formula baku AICc GWR

@@ -1,0 +1,5 @@
+parameter,sd_observed,jumlah_permutasi_B,r_count_ekstrem,p_value_monte_carlo,keputusan_alpha_5pct
+Intersep (b0),1.0517,1000,30,0.031,Menolak H0 (Terdapat bukti heterogenitas spasial yang signifikan)
+X1 (Infrastruktur & Ekosistem),0.1428,1000,368,0.3686,Gagal menolak H0 (Tidak ditemukan bukti heterogenitas spasial yang signifikan)
+X2 (Keterampilan Digital),0.1517,1000,316,0.3167,Gagal menolak H0 (Tidak ditemukan bukti heterogenitas spasial yang signifikan)
+X3 (Pemberdayaan Digital),0.2085,1000,628,0.6284,Gagal menolak H0 (Tidak ditemukan bukti heterogenitas spasial yang signifikan)

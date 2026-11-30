@@ -1,0 +1,9 @@
+model,parameter,sd_lokal,stat_F,df_num,df_den,p_value,keputusan
+Gaussian Adaptive (k=11),Intersep (b0),1.0517,2.7478,5.37,95.99,0.0203,"Heterogen (Signifikan, tolak H0)"
+Gaussian Adaptive (k=11),X1 (Infrastruktur),0.1428,1.5052,5.04,95.99,0.1949,Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Gaussian Adaptive (k=11),X2 (Keterampilan),0.1517,1.2275,5.4,95.99,0.301,Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Gaussian Adaptive (k=11),X3 (Pemberdayaan),0.2085,0.9373,5.54,95.99,0.4672,Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Bisquare Adaptive (k=28),Intersep (b0),1.2599,2.4046,9.57,85.06,0.0157,"Heterogen (Signifikan, tolak H0)"
+Bisquare Adaptive (k=28),X1 (Infrastruktur),0.1716,0.9068,6.94,85.06,0.5047,Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Bisquare Adaptive (k=28),X2 (Keterampilan),0.2258,1.5705,9.19,85.06,0.1357,Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Bisquare Adaptive (k=28),X3 (Pemberdayaan),0.3014,1.086,8.74,85.06,0.3815,Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)

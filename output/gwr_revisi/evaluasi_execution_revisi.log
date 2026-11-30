@@ -1,0 +1,28 @@
+================================================================================
+  EVALUASI KOMPARATIF OLS vs GWR & UJI HETEROGENITAS SPASIAL FORMAL
+================================================================================
+[1/3] OLS Baseline: RSS = 1524.94 | ENP = 4.00 | AICc = 651.76
+
+[2/3] Ringkasan Perbandingan Parsimoni (AICc Fotheringham 2002):
+  GWR_Gaussian_Adaptive      | ENP=26.72 | RSS= 963.55 | AICc=659.67 | ΔAICc= +7.91
+  GWR_Bisquare_Adaptive      | ENP=36.41 | RSS= 824.64 | AICc=678.56 | ΔAICc=+26.80
+  GWR_Exponential_Adaptive   | ENP= 5.95 | RSS=1485.00 | AICc=652.96 | ΔAICc= +1.20
+  GWR_Gaussian_Fixed         | ENP= 4.31 | RSS=1523.98 | AICc=652.36 | ΔAICc= +0.60
+  GWR_Bisquare_Fixed         | ENP= 5.44 | RSS=1521.03 | AICc=654.65 | ΔAICc= +2.89
+  GWR_Exponential_Fixed      | ENP= 5.38 | RSS=1500.47 | AICc=652.92 | ΔAICc= +1.16
+  [✓] Disimpan: C:\Users\Lenovo Legion\Documents\SMT 5\Machine learning\ProjekAkhirKel_ML\output\gwr_revisi\tabel\tabel10_perbandingan_revisi.csv
+
+[3/3] Melakukan Uji Formal Non-Stasioneritas Leung F3...
+
+                   model          parameter  sd_lokal  stat_F  df_num  df_den  p_value                                                            keputusan
+Gaussian Adaptive (k=11)      Intersep (b0)    1.0517  2.7478    5.37   95.99   0.0203                                     Heterogen (Signifikan, tolak H0)
+Gaussian Adaptive (k=11) X1 (Infrastruktur)    0.1428  1.5052    5.04   95.99   0.1949 Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Gaussian Adaptive (k=11)  X2 (Keterampilan)    0.1517  1.2275    5.40   95.99   0.3010 Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Gaussian Adaptive (k=11)  X3 (Pemberdayaan)    0.2085  0.9373    5.54   95.99   0.4672 Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Bisquare Adaptive (k=28)      Intersep (b0)    1.2599  2.4046    9.57   85.06   0.0157                                     Heterogen (Signifikan, tolak H0)
+Bisquare Adaptive (k=28) X1 (Infrastruktur)    0.1716  0.9068    6.94   85.06   0.5047 Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Bisquare Adaptive (k=28)  X2 (Keterampilan)    0.2258  1.5705    9.19   85.06   0.1357 Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+Bisquare Adaptive (k=28)  X3 (Pemberdayaan)    0.3014  1.0860    8.74   85.06   0.3815 Tidak ditemukan bukti heterogenitas yang signifikan (gagal tolak H0)
+
+  [✓] Tabel uji heterogenitas Leung berhasil disimpan: C:\Users\Lenovo Legion\Documents\SMT 5\Machine learning\ProjekAkhirKel_ML\output\gwr_revisi\pengujian_heterogenitas\tabel_uji_heterogenitas_leung.csv
+================================================================================

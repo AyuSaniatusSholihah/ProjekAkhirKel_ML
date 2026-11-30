@@ -1,16 +1,22 @@
-# Dependensi Proyek Analisis OLS vs GWR Jateng 2024
-# Disarankan Python 3.12 64-bit
+# Dependensi Penelitian OLS vs GWR - Pulau Jawa 2024 (n = 119)
+# Analisis Heterogenitas Spasial IMDI terhadap IPM Pulau Jawa
+# Lingkungan yang disarankan: Python 3.10 - 3.12 (64-bit)
 
+# Pustaka Utama Komputasi Numerik & Manipulasi Data
 numpy>=1.26.0
 pandas>=2.1.0
 scipy>=1.11.0
+
+# Pustaka Pemodelan Statistik Global (OLS)
 statsmodels>=0.14.0
-esda>=2.5.0
+
+# Pustaka Ekonometrika Spasial & Pemodelan GWR
 libpysal>=4.8.0
+esda>=2.5.0
 mgwr>=2.1.2
-geopandas>=0.14.0
-shapely>=2.0.0
-mapclassify>=2.6.0
-scikit-learn>=1.3.0
+
+# Pustaka Visualisasi Grafik, Peta Titik, & Peta Choropleth
 matplotlib>=3.8.0
+
+# Dukungan Pembacaan Dataset Spreadsheet
 openpyxl>=3.1.0

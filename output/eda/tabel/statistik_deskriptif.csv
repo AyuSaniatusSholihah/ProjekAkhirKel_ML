@@ -1,0 +1,5 @@
+variabel,label,n,mean,std_dev,minimum,q1,median,q3,maksimum,iqr
+ipm,IPM (Indeks Pembangunan Manusia),119,74.9457,5.3076,64.65,71.245,74.1,78.135,88.77,6.89
+x1_infrastruktur,X1 (Infrastruktur & Ekosistem),119,63.2475,5.4509,53.34,59.99,62.13,64.99,86.0,5.0
+x2_keterampilan,X2 (Keterampilan Digital),119,59.779,5.3693,45.89,56.195,59.41,63.34,72.34,7.145
+x3_pemberdayaan,X3 (Pemberdayaan Digital),119,27.4455,3.6693,18.17,25.25,27.21,29.965,37.74,4.715

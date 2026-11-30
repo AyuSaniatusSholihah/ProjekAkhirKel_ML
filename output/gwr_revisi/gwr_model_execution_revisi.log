@@ -1,0 +1,31 @@
+================================================================================
+  ESTIMASI MODEL GWR & SELEKSI BANDWIDTH REVISI (04_gwr_model.py)
+  Metode Seleksi: Exhaustive Grid Search Adaptive & Batas Fisis Pulau Fixed
+================================================================================
+
+[+] Memproses: GWR_Gaussian_Adaptive...
+    Bandwidth: 11 tetangga | CV: 13.7310 | ENP: 26.72 | RSS: 963.55 | AICc: 659.67
+    CN Maksimum Terstandarisasi: 11.61 (Stabil < 30)
+
+[+] Memproses: GWR_Bisquare_Adaptive...
+    Bandwidth: 28 tetangga | CV: 13.8548 | ENP: 36.41 | RSS: 824.64 | AICc: 678.56
+    CN Maksimum Terstandarisasi: 23.30 (Stabil < 30)
+
+[+] Memproses: GWR_Exponential_Adaptive...
+    Bandwidth: 118 tetangga | CV: 13.9636 | ENP: 5.95 | RSS: 1485.00 | AICc: 652.96
+    CN Maksimum Terstandarisasi: 4.71 (Stabil < 30)
+
+[+] Memproses: GWR_Gaussian_Fixed...
+    Bandwidth: 956.77 km | CV: 13.8863 | ENP: 4.31 | RSS: 1523.98 | AICc: 652.36
+    CN Maksimum Terstandarisasi: 4.34 (Stabil < 30)
+
+[+] Memproses: GWR_Bisquare_Fixed...
+    Bandwidth: 956.77 km | CV: 14.1977 | ENP: 5.44 | RSS: 1521.03 | AICc: 654.65
+    CN Maksimum Terstandarisasi: 5.70 (Stabil < 30)
+
+[+] Memproses: GWR_Exponential_Fixed...
+    Bandwidth: 956.77 km | CV: 13.9621 | ENP: 5.38 | RSS: 1500.47 | AICc: 652.92
+    CN Maksimum Terstandarisasi: 4.67 (Stabil < 30)
+
+[✓] Tabel ringkasan seleksi berhasil disimpan: C:\Users\Lenovo Legion\Documents\SMT 5\Machine learning\ProjekAkhirKel_ML\output\gwr_revisi\tabel\tabel7_seleksi_gwr_revisi.csv
+================================================================================
