@@ -1,0 +1,5 @@
+model,parameter,sd_obs,n_permutasi,p_value_mc,keputusan
+Gaussian Adaptive (k=11),Intersep (b0),1.0517,999,0.031,Heterogen (Signifikan)
+Gaussian Adaptive (k=11),X1 (Infrastruktur),0.1428,999,0.368,Homogen (Stasioner)
+Gaussian Adaptive (k=11),X2 (Keterampilan),0.1517,999,0.316,Homogen (Stasioner)
+Gaussian Adaptive (k=11),X3 (Pemberdayaan),0.2085,999,0.628,Homogen (Stasioner)

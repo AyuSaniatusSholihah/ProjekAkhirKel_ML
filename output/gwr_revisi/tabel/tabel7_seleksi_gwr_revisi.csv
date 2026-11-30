@@ -1,0 +1,7 @@
+model,kernel,tipe_bandwidth,bandwidth,satuan_bw,CV_score,ENP,RSS,AICc,RMSE,MAE,CN_max_std,CN_mean_std,catatan
+GWR_Gaussian_Adaptive,gaussian,Adaptive,11.0,tetangga,13.731,26.72,963.55,659.67,2.85,2.32,11.61,5.74,"Minimum global CV pada rentang [10, 118]"
+GWR_Bisquare_Adaptive,bisquare,Adaptive,28.0,tetangga,13.8548,36.41,824.64,678.56,2.63,2.1,23.3,6.8,"Minimum global CV pada rentang [10, 118]"
+GWR_Exponential_Adaptive,exponential,Adaptive,118.0,tetangga,13.9636,5.95,1485.0,652.96,3.53,2.87,4.71,4.1,Monoton menurun hingga batas tetangga maksimum (n-1)
+GWR_Gaussian_Fixed,gaussian,Fixed,956.77,km,13.8863,4.31,1523.98,652.36,3.58,2.9,4.34,4.05,Batas geografis pulau (CV monoton menurun menuju global)
+GWR_Bisquare_Fixed,bisquare,Fixed,956.77,km,14.1977,5.44,1521.03,654.65,3.58,2.9,5.7,4.13,Batas geografis pulau (CV monoton menurun menuju global)
+GWR_Exponential_Fixed,exponential,Fixed,956.77,km,13.9621,5.38,1500.47,652.92,3.55,2.88,4.67,4.07,Batas geografis pulau (CV monoton menurun menuju global)
